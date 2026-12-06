@@ -17,7 +17,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - name: Ensure Android platform files exist
+      - name: Configure Android project
         run: |
           if [ ! -d "android" ]; then
             flutter create --platforms=android --org com.aurora.player .
@@ -28,6 +28,20 @@ jobs:
             cp -f android_overlay/MainActivity.kt android/app/src/main/kotlin/com/aurora/player/MainActivity.kt || true
           fi
       - run: flutter pub get
+      - name: Patch missing namespace in pub cache plugins
+        run: |
+          python3 -c '
+          import glob, re
+          for path in glob.glob("/root/.pub-cache/hosted/pub.dev/*/android/build.gradle") + glob.glob("/home/runner/.pub-cache/hosted/pub.dev/*/android/build.gradle"):
+              with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                  txt = f.read()
+              if "namespace " not in txt and "android {" in txt:
+                  m = re.search(r"package=\"([^\"]+)\"", open(path.replace("build.gradle", "src/main/AndroidManifest.xml"), encoding="utf-8", errors="ignore").read()) if __import__("os").path.exists(path.replace("build.gradle", "src/main/AndroidManifest.xml")) else None
+                  ns = m.group(1) if m else "com.example.plugin"
+                  txt = txt.replace("android {", f"android {{\n    namespace \"{ns}\"", 1)
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(txt)
+          '
       - run: flutter build apk --release --no-tree-shake-icons
       - uses: actions/upload-artifact@v4
         with:
